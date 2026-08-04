@@ -1,0 +1,24 @@
+kind = "mobile"
+previewPath = "/"
+title = "HearCare"
+description = "A production-ready audiology mobile app for HearCare hospital. Features hearing screenings, appointment booking, results history, and patient profiles — all with mock repositories ready to swap for Supabase/Firebase."
+version = "1.0.0"
+id = "artifacts/hearcare"
+router = "expo-domain"
+
+[[services]]
+name = "expo"
+ensurePreviewReachable = "/status"
+paths = [ "/" ]
+localPort = 25645
+
+[services.development]
+run = "pnpm --filter @workspace/hearcare run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/hearcare", "run", "build" ]
+run = [ "pnpm", "--filter", "@workspace/hearcare", "run", "serve" ]
+
+[services.env]
+PORT = "25645"
+BASE_PATH = "/"
