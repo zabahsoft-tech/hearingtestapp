@@ -1,0 +1,64 @@
+Build a production-ready Flutter mobile app named “HearCare” for an audiology hospital. It must use one Dart/Flutter codebase for both Android and iOS.
+
+Use this stack:
+
+- Flutter + Dart
+- Material 3 with adaptive iOS-friendly styling
+- Riverpod for state management
+- GoRouter for navigation
+- Supabase-ready architecture for authentication, PostgreSQL data, file storage, and APIs
+- Firebase Cloud Messaging-ready notification service
+- Bluetooth integration layer prepared for certified audiometer hardware
+- Audio screening service with a safe mock implementation
+
+Create a clean, scalable folder structure and runnable app. Do not require real Supabase or Firebase credentials for the app to start; use local mock repositories and `.env.example` placeholders. Make it easy to replace mocks with real services later.
+
+Build these screens:
+
+1. Splash / onboarding
+2. Sign in and patient registration
+3. Home dashboard with:
+   - Book appointment
+   - Start hearing screening
+   - My appointments
+   - My results
+   - Hospital contact and location
+4. Appointment booking:
+   - choose service
+   - choose audiologist
+   - select date and time
+   - confirm booking
+5. Hearing screening:
+   - mandatory safety and consent page
+   - headphone and quiet-room check
+   - guided left-ear and right-ear tone-response flow
+   - frequency and response records
+   - clear non-diagnostic result summary
+   - recommendation to book a clinical appointment when appropriate
+6. Results history
+7. Profile and privacy settings
+8. Hospital staff-ready data models for appointments, patients, audiologists, screenings, and devices
+
+Important medical safety requirements:
+
+- Never describe the phone test as a diagnostic audiometer or medical diagnosis.
+- Show this notice before and after every screening: “This is a preliminary hearing screening only and does not replace a test by a qualified audiologist using calibrated equipment.”
+- Do not make clinical claims from phone speaker or standard headphone measurements.
+- Create an interface for future Bluetooth connection to certified, calibrated audiometer hardware, but do not simulate clinical diagnostic results.
+
+Technical requirements:
+
+- Use strongly typed Dart models.
+- Add repository interfaces, mock implementations, and Supabase implementation placeholders.
+- Add loading, empty, success, and error states.
+- Store local screening history securely where practical.
+- Use accessible colors, large tap targets, readable text, and dark-mode support.
+- Add unit tests for key models and appointment/screening state logic.
+- Include a detailed README with setup steps for Android and iOS, architecture, environment variables, and release build commands.
+- Use a professional calming health-care visual style: navy, teal, white, soft gray, rounded cards, and simple icons.
+
+At the end, verify the project can run, fix any errors, and summarize:
+- files created
+- how to run it
+- how to connect Supabase and Firebase later
+- Android and iOS release commands
