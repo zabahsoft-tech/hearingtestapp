@@ -4,7 +4,6 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TouchableOpacity,
   View,
 } from 'react-native';
 import { router } from 'expo-router';
@@ -14,66 +13,39 @@ import { useColors } from '@/hooks/useColors';
 import { useScreening } from '@/context/ScreeningContext';
 import { SafetyNotice } from '@/components/ui/SafetyNotice';
 import { Button } from '@/components/ui/Button';
-import { TEST_FREQUENCIES } from '@/types/models';
-import type { ScreeningSession, EarOutcome, FrequencyResult } from '@/types/models';
+import { Audiogram, AudiogramTable, ThresholdBarChart } from '@/components/ui/Audiogram';
+import type { ScreeningSession, EarOutcome } from '@/types/models';
 import colors from '@/constants/colors';
 
-function EarResultCard({
-  ear,
-  outcome,
-  results,
-}: {
-  ear: 'left' | 'right';
-  outcome: EarOutcome;
-  results: FrequencyResult[];
-}) {
-  const c = useColors();
-  const earResults = results.filter((r) => r.ear === ear);
+// ── Per-ear outcome card ──────────────────────────────────────────────────────
 
-  const outcomeConfig = {
+function EarOutcomeChip({ ear, outcome }: { ear: 'left' | 'right'; outcome: EarOutcome }) {
+  const c = useColors();
+  const cfg = {
     normal: { icon: 'checkmark-circle' as const, color: '#10B981', bg: '#D1FAE5', label: 'Normal Range' },
     'possible-loss': { icon: 'alert-circle' as const, color: '#F59E0B', bg: '#FEF3C7', label: 'Review Suggested' },
     refer: { icon: 'close-circle' as const, color: '#EF4444', bg: '#FEE2E2', label: 'Refer for Clinical Test' },
   }[outcome];
 
   return (
-    <View style={[styles.earCard, { backgroundColor: c.card, borderColor: c.border, borderRadius: colors.radius }]}>
-      <View style={styles.earCardHeader}>
-        <View style={[styles.earIcon, { backgroundColor: ear === 'left' ? '#EBF0F8' : '#E6F7F5' }]}>
-          <Ionicons name="ear-outline" size={22} color={ear === 'left' ? c.primary : c.secondary} />
-        </View>
-        <Text style={[styles.earTitle, { color: c.foreground }]}>
+    <View style={[styles.earChip, { backgroundColor: cfg.bg, borderRadius: colors.radius }]}>
+      <View style={[styles.earChipIcon, { backgroundColor: ear === 'left' ? '#EBF0F8' : '#E6F7F5' }]}>
+        <Ionicons name="ear-outline" size={18} color={ear === 'left' ? c.primary : c.secondary} />
+      </View>
+      <View style={{ flex: 1 }}>
+        <Text style={[styles.earChipTitle, { color: cfg.color }]}>
           {ear.charAt(0).toUpperCase() + ear.slice(1)} Ear
         </Text>
-        <View style={[styles.outcomeBadge, { backgroundColor: outcomeConfig.bg }]}>
-          <Ionicons name={outcomeConfig.icon} size={14} color={outcomeConfig.color} />
-          <Text style={[styles.outcomeLabel, { color: outcomeConfig.color }]}>{outcomeConfig.label}</Text>
+        <View style={styles.earChipOutcomeRow}>
+          <Ionicons name={cfg.icon} size={13} color={cfg.color} />
+          <Text style={[styles.earChipOutcome, { color: cfg.color }]}>{cfg.label}</Text>
         </View>
-      </View>
-
-      {/* Frequency grid */}
-      <View style={[styles.freqGrid, { borderTopColor: c.border }]}>
-        {TEST_FREQUENCIES.map((freq) => {
-          const r = earResults.find((x) => x.frequency === freq);
-          const responded = r?.responded ?? false;
-          return (
-            <View key={freq} style={styles.freqItem}>
-              <Text style={[styles.freqHz, { color: c.mutedForeground }]}>{freq} Hz</Text>
-              <Ionicons
-                name={responded ? 'checkmark-circle' : 'close-circle'}
-                size={20}
-                color={responded ? '#10B981' : '#EF4444'}
-              />
-              <Text style={[styles.freqResponse, { color: responded ? '#10B981' : '#EF4444' }]}>
-                {responded ? 'Heard' : 'Missed'}
-              </Text>
-            </View>
-          );
-        })}
       </View>
     </View>
   );
 }
+
+// ── Results screen ────────────────────────────────────────────────────────────
 
 export default function ScreeningResultsScreen() {
   const c = useColors();
@@ -87,8 +59,8 @@ export default function ScreeningResultsScreen() {
 
   if (!session) {
     return (
-      <View style={[styles.container, { backgroundColor: c.background }]}>
-        <Text style={[styles.loadingText, { color: c.mutedForeground }]}>Loading results...</Text>
+      <View style={[styles.center, { backgroundColor: c.background }]}>
+        <Text style={[styles.loadingText, { color: c.mutedForeground }]}>Loading results…</Text>
       </View>
     );
   }
@@ -104,7 +76,7 @@ export default function ScreeningResultsScreen() {
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Overall result hero */}
+        {/* ── Overall hero ───────────────────────────────────────────────── */}
         <View
           style={[
             styles.overallCard,
@@ -116,7 +88,7 @@ export default function ScreeningResultsScreen() {
         >
           <Ionicons
             name={overallNormal ? 'checkmark-circle' : 'alert-circle'}
-            size={48}
+            size={44}
             color={overallNormal ? '#10B981' : '#F59E0B'}
           />
           <Text style={[styles.overallTitle, { color: overallNormal ? '#065F46' : '#92400E' }]}>
@@ -124,46 +96,102 @@ export default function ScreeningResultsScreen() {
           </Text>
           <Text style={[styles.overallSubtitle, { color: overallNormal ? '#065F46' : '#92400E' }]}>
             {overallNormal
-              ? 'Your responses were in the expected range for this preliminary screening.'
-              : 'Some tones were missed. We recommend booking a clinical appointment with an audiologist.'}
+              ? 'Your responses were within the expected range for a preliminary screening.'
+              : 'Some frequencies showed elevated thresholds. A clinical appointment is recommended.'}
           </Text>
         </View>
 
         <SafetyNotice />
 
-        {/* Per-ear results */}
-        <EarResultCard ear="left" outcome={session.leftEarOutcome} results={session.results} />
-        <EarResultCard ear="right" outcome={session.rightEarOutcome} results={session.results} />
+        {/* ── Per-ear outcome chips ──────────────────────────────────────── */}
+        <View style={styles.earChipsRow}>
+          <EarOutcomeChip ear="left" outcome={session.leftEarOutcome} />
+          <EarOutcomeChip ear="right" outcome={session.rightEarOutcome} />
+        </View>
 
-        {/* Non-diagnostic disclaimer */}
+        {/* ── Bar chart (primary visual) ─────────────────────────────────── */}
+        <View style={[styles.sectionCard, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Text style={[styles.sectionTitle, { color: c.foreground }]}>Threshold by Frequency</Text>
+          <Text style={[styles.sectionSubtitle, { color: c.mutedForeground }]}>
+            Shorter bar = lower threshold = better hearing. Bar colour shows severity grade.
+          </Text>
+          <View style={{ marginTop: 4 }}>
+            <ThresholdBarChart results={session.results} />
+          </View>
+        </View>
+
+        {/* ── Audiogram (clinical view) ──────────────────────────────────── */}
+        <View style={[styles.sectionCard, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Text style={[styles.sectionTitle, { color: c.foreground }]}>Audiogram</Text>
+          <Text style={[styles.sectionSubtitle, { color: c.mutedForeground }]}>
+            Standard clinical chart — ○ left ear, × right ear. Top = better hearing.
+          </Text>
+          <View style={{ marginTop: 8 }}>
+            <Audiogram results={session.results} />
+          </View>
+        </View>
+
+        {/* ── Per-Hz dB table ────────────────────────────────────────────── */}
+        <View style={[styles.sectionCard, { backgroundColor: c.card, borderColor: c.border }]}>
+          <Text style={[styles.sectionTitle, { color: c.foreground }]}>Threshold by Frequency</Text>
+          <Text style={[styles.sectionSubtitle, { color: c.mutedForeground }]}>
+            Estimated hearing level (dB HL) at each tested frequency
+          </Text>
+          <AudiogramTable results={session.results} />
+        </View>
+
+        {/* ── dB scale reference ────────────────────────────────────────── */}
+        <View style={[styles.scaleCard, { backgroundColor: c.muted, borderRadius: colors.radius }]}>
+          <Text style={[styles.scaleTitle, { color: c.mutedForeground }]}>dB HL Reference</Text>
+          <View style={styles.scaleRows}>
+            {[
+              { range: '–10 – 25 dB', label: 'Normal', color: '#10B981' },
+              { range: '26 – 40 dB',  label: 'Mild loss', color: '#F59E0B' },
+              { range: '41 – 55 dB',  label: 'Moderate loss', color: '#F97316' },
+              { range: '56 – 70 dB',  label: 'Moderately severe', color: '#EF4444' },
+              { range: '71 – 90 dB',  label: 'Severe loss', color: '#DC2626' },
+              { range: '> 90 dB',     label: 'Profound loss', color: '#991B1B' },
+            ].map(({ range, label, color }) => (
+              <View key={range} style={styles.scaleRow}>
+                <View style={[styles.scaleDot, { backgroundColor: color }]} />
+                <Text style={[styles.scaleRange, { color: c.mutedForeground }]}>{range}</Text>
+                <Text style={[styles.scaleLabel, { color: c.foreground }]}>{label}</Text>
+              </View>
+            ))}
+          </View>
+        </View>
+
+        {/* ── Disclaimer ────────────────────────────────────────────────── */}
         <View style={[styles.disclaimerBox, { backgroundColor: c.muted, borderRadius: colors.radius }]}>
-          <Ionicons name="medical-outline" size={18} color={c.mutedForeground} />
+          <Ionicons name="medical-outline" size={16} color={c.mutedForeground} />
           <Text style={[styles.disclaimerText, { color: c.mutedForeground }]}>
-            <Text style={{ fontFamily: 'Inter_600SemiBold' }}>This is not a medical diagnosis.</Text>{' '}
-            These results reflect responses to tones played on standard consumer hardware and should
-            not be used to make any medical or clinical decisions. Only a qualified audiologist using
-            calibrated diagnostic equipment can diagnose hearing loss.
+            <Text style={{ fontFamily: 'Inter_600SemiBold' }}>Not a medical diagnosis.</Text>{' '}
+            Thresholds shown are estimates based on consumer hardware — not calibrated audiological equipment.
+            Only a qualified audiologist can diagnose hearing loss.
           </Text>
         </View>
 
-        {/* Next steps */}
+        {/* ── Next steps ────────────────────────────────────────────────── */}
         {!overallNormal && (
           <View style={[styles.nextSteps, { backgroundColor: '#EBF0F8', borderRadius: colors.radius }]}>
             <Text style={[styles.nextTitle, { color: c.primary }]}>Recommended Next Steps</Text>
-            {['Book a clinical appointment with one of our audiologists.',
-              'Bring these screening results to your appointment.',
-              'Avoid prolonged exposure to loud noises in the meantime.'].map((step, i) => (
-              <View key={i} style={styles.nextStepRow}>
+            {[
+              'Book a clinical appointment with one of our audiologists.',
+              'Bring this screening report to your appointment.',
+              'Avoid prolonged exposure to loud noise in the meantime.',
+            ].map((step, i) => (
+              <View key={i} style={styles.nextRow}>
                 <View style={[styles.stepNum, { backgroundColor: c.primary }]}>
                   <Text style={styles.stepNumText}>{i + 1}</Text>
                 </View>
-                <Text style={[styles.nextStepText, { color: c.foreground }]}>{step}</Text>
+                <Text style={[styles.nextText, { color: c.foreground }]}>{step}</Text>
               </View>
             ))}
           </View>
         )}
       </ScrollView>
 
+      {/* ── Footer CTA ───────────────────────────────────────────────────── */}
       <View
         style={[
           styles.footer,
@@ -190,39 +218,47 @@ export default function ScreeningResultsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, alignItems: 'center', justifyContent: 'center' },
+  center: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   loadingText: { fontFamily: 'Inter_400Regular', fontSize: 16 },
-  content: { padding: 20, gap: 16 },
-  overallCard: { padding: 24, alignItems: 'center', gap: 12 },
-  overallTitle: { fontFamily: 'Inter_700Bold', fontSize: 22, textAlign: 'center' },
-  overallSubtitle: { fontFamily: 'Inter_400Regular', fontSize: 14, textAlign: 'center', lineHeight: 21 },
-  earCard: {
+  content: { padding: 16, gap: 14 },
+
+  overallCard: { padding: 22, alignItems: 'center', gap: 10 },
+  overallTitle: { fontFamily: 'Inter_700Bold', fontSize: 20, textAlign: 'center' },
+  overallSubtitle: { fontFamily: 'Inter_400Regular', fontSize: 13, textAlign: 'center', lineHeight: 20 },
+
+  earChipsRow: { flexDirection: 'row', gap: 10 },
+  earChip: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, padding: 12 },
+  earChipIcon: { width: 36, height: 36, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  earChipTitle: { fontFamily: 'Inter_700Bold', fontSize: 13 },
+  earChipOutcomeRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 2 },
+  earChipOutcome: { fontFamily: 'Inter_500Medium', fontSize: 11 },
+
+  sectionCard: {
     borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 12,
+    padding: 16,
     overflow: 'hidden',
   },
-  earCardHeader: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14 },
-  earIcon: { width: 40, height: 40, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-  earTitle: { fontFamily: 'Inter_700Bold', fontSize: 16, flex: 1 },
-  outcomeBadge: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
-  outcomeLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 12 },
-  freqGrid: {
-    flexDirection: 'row',
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  freqItem: { flex: 1, alignItems: 'center', gap: 4, paddingVertical: 14 },
-  freqHz: { fontFamily: 'Inter_400Regular', fontSize: 11 },
-  freqResponse: { fontFamily: 'Inter_500Medium', fontSize: 11 },
+  sectionTitle: { fontFamily: 'Inter_700Bold', fontSize: 16 },
+  sectionSubtitle: { fontFamily: 'Inter_400Regular', fontSize: 12, marginTop: 2, lineHeight: 17 },
+
+  scaleCard: { padding: 14, gap: 4 },
+  scaleTitle: { fontFamily: 'Inter_700Bold', fontSize: 12, marginBottom: 6, textTransform: 'uppercase', letterSpacing: 0.5 },
+  scaleRows: { gap: 6 },
+  scaleRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  scaleDot: { width: 10, height: 10, borderRadius: 5 },
+  scaleRange: { fontFamily: 'Inter_400Regular', fontSize: 12, width: 100 },
+  scaleLabel: { fontFamily: 'Inter_600SemiBold', fontSize: 12, flex: 1 },
+
   disclaimerBox: { flexDirection: 'row', alignItems: 'flex-start', gap: 10, padding: 14 },
-  disclaimerText: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19, flex: 1 },
-  nextSteps: { padding: 16, gap: 12 },
-  nextTitle: { fontFamily: 'Inter_700Bold', fontSize: 16 },
-  nextStepRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  stepNum: { width: 24, height: 24, borderRadius: 12, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
-  stepNumText: { fontFamily: 'Inter_700Bold', fontSize: 12, color: '#FFFFFF' },
-  nextStepText: { fontFamily: 'Inter_400Regular', fontSize: 14, lineHeight: 20, flex: 1 },
-  footer: {
-    padding: 16,
-    paddingTop: 12,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
+  disclaimerText: { fontFamily: 'Inter_400Regular', fontSize: 12, lineHeight: 18, flex: 1 },
+
+  nextSteps: { padding: 16, gap: 10 },
+  nextTitle: { fontFamily: 'Inter_700Bold', fontSize: 15 },
+  nextRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 10 },
+  stepNum: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center', flexShrink: 0 },
+  stepNumText: { fontFamily: 'Inter_700Bold', fontSize: 11, color: '#FFFFFF' },
+  nextText: { fontFamily: 'Inter_400Regular', fontSize: 13, lineHeight: 19, flex: 1 },
+
+  footer: { padding: 16, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth },
 });

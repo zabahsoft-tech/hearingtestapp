@@ -21,12 +21,41 @@ function generateId(): string {
   return Date.now().toString() + Math.random().toString(36).substr(2, 9);
 }
 
+/**
+ * Classify a single ear based on its worst threshold across all tested frequencies.
+ * Uses thresholdDb when available; falls back to responded boolean for older sessions.
+ *
+ * dB HL classification (WHO / British Society of Audiology):
+ *   ≤ 25 dB  → Normal
+ *   26–40 dB → Mild loss   → "possible-loss"
+ *   > 40 dB  → Moderate+  → "refer"
+ *
+ * High-frequency bias: a single high-freq (≥ 2000 Hz) result > 40 dB always triggers "refer".
+ */
 function computeEarOutcome(results: FrequencyResult[], ear: 'left' | 'right'): EarOutcome {
   const earResults = results.filter((r) => r.ear === ear);
   if (earResults.length === 0) return 'normal';
+
+  const hasDbData = earResults.some((r) => r.thresholdDb !== undefined);
+
+  if (hasDbData) {
+    // Use dB thresholds
+    const dbs = earResults.map((r) => r.thresholdDb ?? (r.responded ? 15 : 65));
+    const avgDb = dbs.reduce((s, v) => s + v, 0) / dbs.length;
+    const highFreqDbs = earResults
+      .filter((r) => r.frequency >= 2000)
+      .map((r) => r.thresholdDb ?? (r.responded ? 15 : 65));
+    const maxHighFreqDb = highFreqDbs.length > 0 ? Math.max(...highFreqDbs) : 0;
+
+    if (maxHighFreqDb > 40 || avgDb > 40) return 'refer';
+    if (avgDb > 25) return 'possible-loss';
+    return 'normal';
+  }
+
+  // Legacy fallback: boolean-based
   const missedCount = earResults.filter((r) => !r.responded).length;
   const missedHighCount = earResults.filter(
-    (r) => !r.responded && (r.frequency === 2000 || r.frequency === 4000),
+    (r) => !r.responded && r.frequency >= 2000,
   ).length;
   if (missedHighCount >= 2) return 'refer';
   if (missedCount >= 2) return 'possible-loss';

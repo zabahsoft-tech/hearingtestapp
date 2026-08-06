@@ -54,6 +54,8 @@ export interface FrequencyResult {
   ear: 'left' | 'right';
   responded: boolean;
   responseTimeMs?: number;
+  /** Estimated hearing threshold in dB HL for this frequency (mock in standard headphone mode) */
+  thresholdDb?: number;
 }
 
 export type EarOutcome = 'normal' | 'possible-loss' | 'refer';
@@ -191,4 +193,4 @@ export const MOCK_SERVICES: HospitalService[] = [
 export const SCREENING_DISCLAIMER =
   'This is a preliminary hearing screening only and does not replace a test by a qualified audiologist using calibrated equipment. Results must not be used for medical diagnosis or treatment decisions.';
 
-export const TEST_FREQUENCIES = [500, 1000, 2000, 4000]; // Hz
+export const TEST_FREQUENCIES = [250, 500, 1000, 2000, 4000, 8000]; // Hz — standard audiogram range
