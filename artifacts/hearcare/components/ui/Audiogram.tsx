@@ -487,19 +487,19 @@ export function Audiogram({ results }: AudiogramProps) {
         )}
 
         {/* Left ear symbols – blue O */}
-        {leftResults.map((r) => {
+        {leftResults.map((r, i) => {
           const x = xForFreq(r.frequency, plotW);
           const y = yForDb(effectiveDb(r), plotH);
           return (
-            <OMark key={`L-${r.frequency}`} cx={x} cy={y} color="#1A3F6F" bg={c.card} />
+            <OMark key={`L-${r.frequency}-${i}`} cx={x} cy={y} color="#1A3F6F" bg={c.card} />
           );
         })}
 
         {/* Right ear symbols – red X */}
-        {rightResults.map((r) => {
+        {rightResults.map((r, i) => {
           const x = xForFreq(r.frequency, plotW);
           const y = yForDb(effectiveDb(r), plotH);
-          return <XMark key={`R-${r.frequency}`} cx={x} cy={y} color="#DC2626" />;
+          return <XMark key={`R-${r.frequency}-${i}`} cx={x} cy={y} color="#DC2626" />;
         })}
       </Svg>
 

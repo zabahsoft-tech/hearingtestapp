@@ -16,6 +16,7 @@ import { SafetyNotice } from '@/components/ui/SafetyNotice';
 import { TEST_FREQUENCIES } from '@/types/models';
 import type { FrequencyResult } from '@/types/models';
 import colors from '@/constants/colors';
+import { playTone, stopTone } from '@/utils/tonePlayer';
 
 // ── Mock threshold tables (deterministic, no Math.random) ────────────────────
 //
@@ -167,22 +168,39 @@ export default function ScreeningTestScreen() {
     return () => fadeAnim.setValue(0);
   }, [stepIndex, phase]);
 
-  // Auto-advance from intro to first tone
+  // Stop tone when component unmounts (e.g. user navigates away mid-test)
+  useEffect(() => () => { stopTone(); }, []);
+
+  // Auto-advance from intro → playing after a brief "get ready" pause
   useEffect(() => {
     if (phase === 'intro') {
-      const t = setTimeout(() => playTone(), 1500);
+      const t = setTimeout(() => startTonePhase(), 1500);
       return () => clearTimeout(t);
     }
   }, [phase]);
 
-  const playTone = () => {
-    setPhase('playing');
+  // Start real audio when phase becomes 'playing', stop when it ends
+  useEffect(() => {
+    if (phase === 'playing' && currentStep) {
+      playTone(currentStep.frequency, currentStep.ear, 2.5).catch(() => {});
+      const t = setTimeout(() => {
+        stopTone();
+        setPhase('respond');
+      }, 2500);
+      return () => {
+        clearTimeout(t);
+        stopTone();
+      };
+    }
+  }, [phase, stepIndex]);
+
+  const startTonePhase = () => {
     setToneStartTime(Date.now());
-    const t = setTimeout(() => setPhase('respond'), 2500);
-    return () => clearTimeout(t);
+    setPhase('playing');
   };
 
   const handleResponse = async (responded: boolean) => {
+    stopTone(); // immediately silence tone on button press
     const responseTimeMs = responded ? Date.now() - toneStartTime : undefined;
     const thresholdDb = mockThresholdDb(responded, currentStep.frequency);
 
