@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  ActivityIndicator,
   Animated,
   Platform,
   StyleSheet,
@@ -139,8 +140,11 @@ export default function ScreeningTestScreen() {
   const [stepIndex, setStepIndex] = useState(0);
   const [phase, setPhase] = useState<Phase>('intro');
   const [toneStartTime, setToneStartTime] = useState(0);
+  const [respondingDisabled, setRespondingDisabled] = useState(false);
+  const [finalizing, setFinalizing] = useState(false);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const fadeAnim = useRef(new Animated.Value(0)).current;
+  const interStepTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const currentStep = ALL_STEPS[stepIndex];
   const progress = stepIndex / ALL_STEPS.length;
@@ -168,8 +172,11 @@ export default function ScreeningTestScreen() {
     return () => fadeAnim.setValue(0);
   }, [stepIndex, phase]);
 
-  // Stop tone when component unmounts (e.g. user navigates away mid-test)
-  useEffect(() => () => { stopTone(); }, []);
+  // Stop tone and clear any pending timers when component unmounts
+  useEffect(() => () => {
+    stopTone();
+    if (interStepTimerRef.current) clearTimeout(interStepTimerRef.current);
+  }, []);
 
   // Auto-advance from intro → playing after a brief "get ready" pause
   useEffect(() => {
@@ -200,6 +207,8 @@ export default function ScreeningTestScreen() {
   };
 
   const handleResponse = async (responded: boolean) => {
+    if (respondingDisabled) return;
+    setRespondingDisabled(true);
     stopTone(); // immediately silence tone on button press
     const responseTimeMs = responded ? Date.now() - toneStartTime : undefined;
     const thresholdDb = mockThresholdDb(responded, currentStep.frequency);
@@ -212,22 +221,31 @@ export default function ScreeningTestScreen() {
       thresholdDb,
     };
     recordResult(result);
-    await Haptics.selectionAsync();
+    // Haptics best-effort — don't let a failure abort the flow
+    Haptics.selectionAsync().catch(() => {});
 
     if (stepIndex >= ALL_STEPS.length - 1) {
       setPhase('done');
+      setRespondingDisabled(false);
     } else {
       setPhase('inter-step');
-      setTimeout(() => {
+      interStepTimerRef.current = setTimeout(() => {
         setStepIndex((i) => i + 1);
         setPhase('intro');
+        setRespondingDisabled(false);
       }, 600);
     }
   };
 
   const handleFinalize = async () => {
-    const session = await finalizeSession();
-    router.replace({ pathname: '/screening/results', params: { sessionId: session.id } });
+    if (finalizing) return;
+    setFinalizing(true);
+    try {
+      const session = await finalizeSession();
+      router.replace({ pathname: '/screening/results', params: { sessionId: session.id } });
+    } catch {
+      setFinalizing(false);
+    }
   };
 
   // ── Done state ──────────────────────────────────────────────────────────────
@@ -243,10 +261,14 @@ export default function ScreeningTestScreen() {
         </Text>
         <SafetyNotice compact />
         <TouchableOpacity
-          style={[styles.continueBtn, { backgroundColor: c.primary, borderRadius: colors.radius }]}
+          style={[styles.continueBtn, { backgroundColor: finalizing ? '#6B7A95' : c.primary, borderRadius: colors.radius }]}
           onPress={handleFinalize}
+          disabled={finalizing}
         >
-          <Text style={styles.continueBtnText}>View Audiogram & Results</Text>
+          {finalizing
+            ? <ActivityIndicator color="#FFFFFF" />
+            : <Text style={styles.continueBtnText}>View Audiogram & Results</Text>
+          }
         </TouchableOpacity>
       </View>
     );
@@ -326,8 +348,10 @@ export default function ScreeningTestScreen() {
             style={[
               styles.responseBtn,
               { backgroundColor: '#D1FAE5', borderColor: '#10B981', borderRadius: colors.radius },
+              respondingDisabled && { opacity: 0.5 },
             ]}
             onPress={() => handleResponse(true)}
+            disabled={respondingDisabled}
             testID="btn-heard"
           >
             <Ionicons name="checkmark" size={26} color="#065F46" />
@@ -337,8 +361,10 @@ export default function ScreeningTestScreen() {
             style={[
               styles.responseBtn,
               { backgroundColor: '#FEE2E2', borderColor: '#EF4444', borderRadius: colors.radius },
+              respondingDisabled && { opacity: 0.5 },
             ]}
             onPress={() => handleResponse(false)}
+            disabled={respondingDisabled}
             testID="btn-not-heard"
           >
             <Ionicons name="close" size={26} color="#991B1B" />

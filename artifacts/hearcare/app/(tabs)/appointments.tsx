@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Platform,
   Pressable,
@@ -125,32 +126,38 @@ export default function AppointmentsScreen() {
         ))}
       </View>
 
-      <FlatList
-        data={sorted}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => (
-          <AppointmentItem appt={item} onCancel={() => cancelAppointment(item.id)} />
-        )}
-        contentContainerStyle={[
-          styles.listContent,
-          { paddingBottom: insets.bottom + (Platform.OS === 'web' ? 34 : 20) + 60 },
-        ]}
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons name="calendar-outline" size={48} color={c.mutedForeground} />
-            <Text style={[styles.emptyTitle, { color: c.foreground }]}>No appointments</Text>
-            <Text style={[styles.emptyText, { color: c.mutedForeground }]}>
-              Book your first appointment with one of our specialists.
-            </Text>
-            <Button
-              label="Book Appointment"
-              onPress={() => router.push('/booking')}
-              style={{ marginTop: 16 }}
-            />
-          </View>
-        }
-        showsVerticalScrollIndicator={false}
-      />
+      {isLoading ? (
+        <View style={styles.loaderContainer}>
+          <ActivityIndicator size="large" color={c.primary} />
+        </View>
+      ) : (
+        <FlatList
+          data={sorted}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => (
+            <AppointmentItem appt={item} onCancel={() => cancelAppointment(item.id)} />
+          )}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: insets.bottom + (Platform.OS === 'web' ? 34 : 20) + 60 },
+          ]}
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="calendar-outline" size={48} color={c.mutedForeground} />
+              <Text style={[styles.emptyTitle, { color: c.foreground }]}>No appointments</Text>
+              <Text style={[styles.emptyText, { color: c.mutedForeground }]}>
+                Book your first appointment with one of our specialists.
+              </Text>
+              <Button
+                label="Book Appointment"
+                onPress={() => router.push('/booking')}
+                style={{ marginTop: 16 }}
+              />
+            </View>
+          }
+          showsVerticalScrollIndicator={false}
+        />
+      )}
     </View>
   );
 }
@@ -204,6 +211,7 @@ const styles = StyleSheet.create({
   timeText: { fontFamily: 'Inter_400Regular', fontSize: 12 },
   cancelBtn: { borderTopWidth: StyleSheet.hairlineWidth, paddingTop: 12, alignItems: 'center' },
   cancelText: { fontFamily: 'Inter_500Medium', fontSize: 13 },
+  loaderContainer: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60 },
   empty: { alignItems: 'center', paddingTop: 80, paddingHorizontal: 40, gap: 8 },
   emptyTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 18, marginTop: 8 },
   emptyText: { fontFamily: 'Inter_400Regular', fontSize: 14, textAlign: 'center', lineHeight: 20 },

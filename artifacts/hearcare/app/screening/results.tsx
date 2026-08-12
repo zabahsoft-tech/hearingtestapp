@@ -1,12 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
   ScrollView,
   StyleSheet,
   Text,
+  TouchableOpacity,
   View,
 } from 'react-native';
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useColors } from '@/hooks/useColors';
@@ -50,17 +52,44 @@ function EarOutcomeChip({ ear, outcome }: { ear: 'left' | 'right'; outcome: EarO
 export default function ScreeningResultsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { sessions } = useScreening();
+  const { sessionId } = useLocalSearchParams<{ sessionId?: string }>();
+  const { sessions, loadSessions, isLoading } = useScreening();
   const [session, setSession] = useState<ScreeningSession | null>(null);
 
+  // Load sessions from storage if not already in memory
   useEffect(() => {
-    if (sessions.length > 0) setSession(sessions[0]);
-  }, [sessions]);
+    if (sessions.length === 0) {
+      loadSessions();
+    }
+  }, []);
+
+  useEffect(() => {
+    if (sessions.length === 0) return;
+    // Prefer the session that was just completed (by id), fallback to newest
+    const found = sessionId
+      ? sessions.find((s) => s.id === sessionId) ?? sessions[0]
+      : sessions[0];
+    setSession(found ?? null);
+  }, [sessions, sessionId]);
+
+  if (isLoading || (!session && sessions.length === 0)) {
+    return (
+      <View style={[styles.center, { backgroundColor: c.background }]}>
+        <ActivityIndicator size="large" color="#1A3F6F" />
+      </View>
+    );
+  }
 
   if (!session) {
     return (
       <View style={[styles.center, { backgroundColor: c.background }]}>
-        <Text style={[styles.loadingText, { color: c.mutedForeground }]}>Loading results…</Text>
+        <Ionicons name="bar-chart-outline" size={48} color={c.mutedForeground} />
+        <Text style={[styles.loadingText, { color: c.mutedForeground }]}>No results found.</Text>
+        <TouchableOpacity onPress={() => router.replace('/(tabs)')} style={{ marginTop: 8 }}>
+          <Text style={{ color: '#1A3F6F', fontFamily: 'Inter_600SemiBold', fontSize: 14 }}>
+            Back to Home
+          </Text>
+        </TouchableOpacity>
       </View>
     );
   }

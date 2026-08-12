@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
   Platform,
   ScrollView,
   StyleSheet,
@@ -36,13 +37,21 @@ const ROLE_STYLES: Record<string, { color: string; bg: string }> = {
 export default function UsersScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { hospitalUsers, hospitals, refresh } = useAdmin();
+  const { hospitalUsers, hospitals, refresh, isLoading } = useAdmin();
   const [filter, setFilter] = useState<Filter>('all');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
     refresh();
   }, []);
+
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: c.background }}>
+        <ActivityIndicator size="large" color={c.primary} />
+      </View>
+    );
+  }
 
   // Exclude super admin from listing
   const staffUsers = hospitalUsers.filter((u) => u.role !== 'super_admin');

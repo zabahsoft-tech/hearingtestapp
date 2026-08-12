@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import {
+  ActivityIndicator,
   FlatList,
   Platform,
   Pressable,
@@ -96,7 +97,7 @@ function SessionCard({ session }: { session: ScreeningSession }) {
 export default function ResultsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const { sessions, loadSessions } = useScreening();
+  const { sessions, loadSessions, isLoading } = useScreening();
 
   useEffect(() => {
     loadSessions();
@@ -117,37 +118,43 @@ export default function ResultsScreen() {
         <Text style={[styles.headerTitle, { color: c.foreground }]}>Screening Results</Text>
       </View>
 
-      <FlatList
-        data={sessions}
-        keyExtractor={(item) => item.id}
-        renderItem={({ item }) => <SessionCard session={item} />}
-        contentContainerStyle={[
-          styles.listContent,
-          { paddingBottom: insets.bottom + (Platform.OS === 'web' ? 34 : 20) + 60 },
-        ]}
-        ListHeaderComponent={
-          sessions.length > 0 ? (
-            <View style={{ marginBottom: 12 }}>
-              <SafetyNotice compact />
+      {isLoading ? (
+        <View style={styles.loader}>
+          <ActivityIndicator size="large" color={c.primary} />
+        </View>
+      ) : (
+        <FlatList
+          data={sessions}
+          keyExtractor={(item) => item.id}
+          renderItem={({ item }) => <SessionCard session={item} />}
+          contentContainerStyle={[
+            styles.listContent,
+            { paddingBottom: insets.bottom + (Platform.OS === 'web' ? 34 : 20) + 60 },
+          ]}
+          ListHeaderComponent={
+            sessions.length > 0 ? (
+              <View style={{ marginBottom: 12 }}>
+                <SafetyNotice compact />
+              </View>
+            ) : null
+          }
+          ListEmptyComponent={
+            <View style={styles.empty}>
+              <Ionicons name="bar-chart-outline" size={48} color={c.mutedForeground} />
+              <Text style={[styles.emptyTitle, { color: c.foreground }]}>No screenings yet</Text>
+              <Text style={[styles.emptyText, { color: c.mutedForeground }]}>
+                Complete a hearing screening to see your preliminary results here.
+              </Text>
+              <Button
+                label="Start Screening"
+                onPress={() => router.push('/screening')}
+                style={{ marginTop: 16 }}
+              />
             </View>
-          ) : null
-        }
-        ListEmptyComponent={
-          <View style={styles.empty}>
-            <Ionicons name="bar-chart-outline" size={48} color={c.mutedForeground} />
-            <Text style={[styles.emptyTitle, { color: c.foreground }]}>No screenings yet</Text>
-            <Text style={[styles.emptyText, { color: c.mutedForeground }]}>
-              Complete a hearing screening to see your preliminary results here.
-            </Text>
-            <Button
-              label="Start Screening"
-              onPress={() => router.push('/screening')}
-              style={{ marginTop: 16 }}
-            />
-          </View>
-        }
-        showsVerticalScrollIndicator={false}
-      />
+          }
+          showsVerticalScrollIndicator={false}
+        />
+      )}
     </View>
   );
 }
@@ -191,6 +198,7 @@ const styles = StyleSheet.create({
   },
   apptCtaText: { fontFamily: 'Inter_500Medium', fontSize: 13, flex: 1 },
   disclaimer: { fontFamily: 'Inter_400Regular', fontSize: 11, lineHeight: 16 },
+  loader: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 60 },
   empty: { alignItems: 'center', paddingTop: 80, paddingHorizontal: 40, gap: 8 },
   emptyTitle: { fontFamily: 'Inter_600SemiBold', fontSize: 18, marginTop: 8 },
   emptyText: { fontFamily: 'Inter_400Regular', fontSize: 14, textAlign: 'center', lineHeight: 20 },

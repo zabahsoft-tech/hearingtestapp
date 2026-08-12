@@ -1,4 +1,5 @@
 import React, { useEffect } from 'react';
+import { ActivityIndicator, View } from 'react-native';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { KeyboardProvider } from 'react-native-keyboard-controller';
@@ -56,6 +57,15 @@ function AuthGuard() {
       }
     }
   }, [user, isLoading, segments]);
+
+  // Show a full-screen spinner while the session is being restored from storage
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0F4F8' }}>
+        <ActivityIndicator size="large" color="#1A3F6F" />
+      </View>
+    );
+  }
 
   return (
     <Stack screenOptions={{ headerBackTitle: 'Back' }}>

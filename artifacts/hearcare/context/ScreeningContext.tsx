@@ -79,12 +79,20 @@ export function ScreeningProvider({ children }: { children: React.ReactNode }) {
   const [sessionStart, setSessionStart] = useState<number>(0);
 
   const loadSessions = async () => {
-    if (!user) return;
+    if (!user) {
+      setSessions([]);
+      return;
+    }
     setIsLoading(true);
-    const key = storageKey(user.id, user.hospitalId);
-    const raw = await AsyncStorage.getItem(key);
-    if (raw) setSessions(JSON.parse(raw));
-    setIsLoading(false);
+    try {
+      const key = storageKey(user.id, user.hospitalId);
+      const raw = await AsyncStorage.getItem(key);
+      setSessions(raw ? JSON.parse(raw) : []);
+    } catch {
+      setSessions([]);
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   const startSession = () => {

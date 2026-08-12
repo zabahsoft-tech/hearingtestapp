@@ -59,13 +59,18 @@ export function AdminProvider({ children }: { children: React.ReactNode }) {
 
   const loadAll = async () => {
     setIsLoading(true);
-    const [rawHospitals, users] = await Promise.all([
-      AsyncStorage.getItem(HOSPITALS_KEY),
-      loadHospitalUsers(),
-    ]);
-    setHospitals(rawHospitals ? JSON.parse(rawHospitals) : []);
-    setHospitalUsers(users);
-    setIsLoading(false);
+    try {
+      const [rawHospitals, users] = await Promise.all([
+        AsyncStorage.getItem(HOSPITALS_KEY),
+        loadHospitalUsers(),
+      ]);
+      setHospitals(rawHospitals ? JSON.parse(rawHospitals) : []);
+      setHospitalUsers(users);
+    } catch {
+      // leave existing state on error
+    } finally {
+      setIsLoading(false);
+    }
   };
 
   useEffect(() => {

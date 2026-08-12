@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import {
+  ActivityIndicator,
   Alert,
   Platform,
   ScrollView,
@@ -72,6 +73,14 @@ export default function AdminDashboard() {
   useEffect(() => {
     refresh();
   }, []);
+
+  if (isLoading) {
+    return (
+      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: '#F0F4F8' }}>
+        <ActivityIndicator size="large" color="#1A3F6F" />
+      </View>
+    );
+  }
 
   const activeHospitals = hospitals.filter((h) => h.isActive).length;
   const staffUsers = hospitalUsers.filter((u) => u.role !== 'super_admin');

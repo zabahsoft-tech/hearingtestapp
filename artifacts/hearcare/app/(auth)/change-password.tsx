@@ -50,8 +50,8 @@ export default function ChangePasswordScreen() {
     setLoading(true);
     try {
       await changePassword(current, next);
-      // After successful change, navigate to tabs
-      router.replace('/(tabs)');
+      // Route based on role — super_admin goes to admin dashboard
+      router.replace(user?.role === 'super_admin' ? '/(admin)' : '/(tabs)');
     } catch (e: any) {
       Alert.alert('Error', e?.message ?? 'Could not change password. Please try again.');
     } finally {

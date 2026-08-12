@@ -41,14 +41,15 @@ export function AppointmentProvider({ children }: { children: React.ReactNode })
       return;
     }
     setIsLoading(true);
-    const key = storageKey(user.id, user.hospitalId);
-    const raw = await AsyncStorage.getItem(key);
-    if (raw) {
-      setAppointments(JSON.parse(raw));
-    } else {
+    try {
+      const key = storageKey(user.id, user.hospitalId);
+      const raw = await AsyncStorage.getItem(key);
+      setAppointments(raw ? JSON.parse(raw) : []);
+    } catch {
       setAppointments([]);
+    } finally {
+      setIsLoading(false);
     }
-    setIsLoading(false);
   };
 
   useEffect(() => {
