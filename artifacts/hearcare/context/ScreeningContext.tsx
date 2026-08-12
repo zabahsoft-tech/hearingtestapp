@@ -15,10 +15,20 @@ interface ScreeningContextValue {
 }
 
 const ScreeningContext = createContext<ScreeningContextValue | null>(null);
-const STORAGE_KEY = '@hearcare_screenings';
+const BASE_KEY = '@hearcare_screenings';
 
 function generateId(): string {
   return Date.now().toString() + Math.random().toString(36).substr(2, 9);
+}
+
+/**
+ * Returns the AsyncStorage key for this user's screening sessions.
+ * - Hospital staff (has hospitalId): scoped to the hospital.
+ * - Patient / legacy users: scoped to their own user ID (existing behaviour).
+ */
+function storageKey(userId: string, hospitalId?: string | null): string {
+  if (hospitalId) return `${BASE_KEY}_hospital_${hospitalId}`;
+  return `${BASE_KEY}_${userId}`;
 }
 
 /**
@@ -39,7 +49,6 @@ function computeEarOutcome(results: FrequencyResult[], ear: 'left' | 'right'): E
   const hasDbData = earResults.some((r) => r.thresholdDb !== undefined);
 
   if (hasDbData) {
-    // Use dB thresholds
     const dbs = earResults.map((r) => r.thresholdDb ?? (r.responded ? 15 : 65));
     const avgDb = dbs.reduce((s, v) => s + v, 0) / dbs.length;
     const highFreqDbs = earResults
@@ -72,7 +81,8 @@ export function ScreeningProvider({ children }: { children: React.ReactNode }) {
   const loadSessions = async () => {
     if (!user) return;
     setIsLoading(true);
-    const raw = await AsyncStorage.getItem(`${STORAGE_KEY}_${user.id}`);
+    const key = storageKey(user.id, user.hospitalId);
+    const raw = await AsyncStorage.getItem(key);
     if (raw) setSessions(JSON.parse(raw));
     setIsLoading(false);
   };
@@ -81,10 +91,11 @@ export function ScreeningProvider({ children }: { children: React.ReactNode }) {
     setSessionStart(Date.now());
     setCurrentSession({
       id: generateId(),
-      patientId: user?.patient.id ?? '',
+      patientId: user?.patient?.id ?? user?.id ?? '',
       date: new Date().toISOString(),
       results: [],
       deviceType: 'standard-headphone',
+      hospitalId: user?.hospitalId ?? undefined,
     });
   };
 
@@ -107,7 +118,7 @@ export function ScreeningProvider({ children }: { children: React.ReactNode }) {
 
     const session: ScreeningSession = {
       id: currentSession.id ?? generateId(),
-      patientId: user.patient.id,
+      patientId: user.patient?.id ?? user.id,
       date: currentSession.date ?? new Date().toISOString(),
       durationSeconds: Math.round((Date.now() - sessionStart) / 1000),
       results,
@@ -116,10 +127,12 @@ export function ScreeningProvider({ children }: { children: React.ReactNode }) {
       overallRecommendation,
       deviceType: 'standard-headphone',
       disclaimer: SCREENING_DISCLAIMER,
+      hospitalId: user.hospitalId ?? undefined,
     };
 
+    const key = storageKey(user.id, user.hospitalId);
     const updated = [session, ...sessions];
-    await AsyncStorage.setItem(`${STORAGE_KEY}_${user.id}`, JSON.stringify(updated));
+    await AsyncStorage.setItem(key, JSON.stringify(updated));
     setSessions(updated);
     setCurrentSession(null);
     return session;

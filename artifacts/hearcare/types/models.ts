@@ -47,6 +47,7 @@ export interface Appointment {
   status: 'upcoming' | 'completed' | 'cancelled';
   notes?: string;
   createdAt: string;
+  hospitalId?: string; // scoped for hospital users
 }
 
 export interface FrequencyResult {
@@ -72,6 +73,7 @@ export interface ScreeningSession {
   overallRecommendation: OverallOutcome;
   deviceType: 'standard-headphone' | 'certified-audiometer';
   disclaimer: string;
+  hospitalId?: string; // scoped for hospital users
 }
 
 export interface BluetoothDevice {
@@ -83,11 +85,67 @@ export interface BluetoothDevice {
   firmwareVersion?: string;
 }
 
+// ──────────────────────────────────────────
+// User roles & hospital management
+// ──────────────────────────────────────────
+
+export type UserRole =
+  | 'patient'       // legacy self-service patient account
+  | 'super_admin'   // platform-level administrator
+  | 'hospital_admin'
+  | 'audiologist'
+  | 'receptionist';
+
+export interface Hospital {
+  id: string;
+  name: string;
+  address: string;
+  phone: string;
+  email: string;
+  website?: string;
+  isActive: boolean;
+  createdAt: string;
+}
+
+/** Hospital staff / admin user stored in the system-wide user registry */
+export interface HospitalUser {
+  id: string;
+  email: string;
+  name: string;
+  role: UserRole;
+  hospitalId: string | null; // null for super_admin
+  isActive: boolean;
+  createdAt: string;
+  passwordHash: string; // mock: btoa(password+salt)
+  requiresPasswordChange?: boolean;
+}
+
+/** Short-lived password-reset token (mock email flow) */
+export interface PasswordResetToken {
+  token: string;       // 6-digit numeric code shown to user in demo
+  userId: string;
+  userEmail: string;
+  expiresAt: string;   // ISO timestamp; valid for 15 minutes
+  used: boolean;
+}
+
+// ──────────────────────────────────────────
 // Auth types
+// ──────────────────────────────────────────
+
+/** Session user — stored in AsyncStorage when signed in */
 export interface AuthUser {
   id: string;
   email: string;
-  patient: Patient;
+  /** If missing on legacy records, treat as 'patient' */
+  role?: UserRole;
+  /** Display name (hospital staff) or derived from patient data */
+  name?: string;
+  /** null for super_admin, set for all other staff */
+  hospitalId?: string | null;
+  /** Legacy: only present for patient-role users */
+  patient?: Patient;
+  requiresPasswordChange?: boolean;
 }
 
 export interface SignInCredentials {

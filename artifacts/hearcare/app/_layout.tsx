@@ -11,9 +11,10 @@ import {
   Inter_700Bold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { Slot, Stack, useRouter, useSegments } from 'expo-router';
+import { Stack, useRouter, useSegments } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { AuthProvider, useAuth } from '@/context/AuthContext';
+import { AdminProvider } from '@/context/AdminContext';
 import { AppointmentProvider } from '@/context/AppointmentContext';
 import { ScreeningProvider } from '@/context/ScreeningContext';
 
@@ -31,11 +32,28 @@ function AuthGuard() {
 
     const inAuthGroup = segments[0] === '(auth)';
     const inOnboarding = segments[0] === 'onboarding';
+    const inAdminGroup = segments[0] === '(admin)';
+    const onChangePassword = segments[0] === '(auth)' && segments[1] === 'change-password';
+    const role = user?.role ?? 'patient';
 
     if (!user && !inAuthGroup && !inOnboarding) {
       router.replace('/(auth)');
-    } else if (user && (inAuthGroup || inOnboarding)) {
-      router.replace('/(tabs)');
+    } else if (user) {
+      // Force password change before proceeding
+      if (user.requiresPasswordChange && !onChangePassword) {
+        router.replace('/(auth)/change-password');
+        return;
+      }
+
+      if (role === 'super_admin') {
+        // Super admin → admin dashboard
+        if (!inAdminGroup) router.replace('/(admin)');
+      } else {
+        // All other authenticated users → patient-facing tabs
+        if (inAuthGroup || inOnboarding || inAdminGroup) {
+          router.replace('/(tabs)');
+        }
+      }
     }
   }, [user, isLoading, segments]);
 
@@ -44,6 +62,7 @@ function AuthGuard() {
       <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="(auth)" options={{ headerShown: false, gestureEnabled: false }} />
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+      <Stack.Screen name="(admin)" options={{ headerShown: false }} />
       <Stack.Screen name="booking" options={{ headerShown: false, presentation: 'modal' }} />
       <Stack.Screen name="screening" options={{ headerShown: false, presentation: 'modal' }} />
       <Stack.Screen name="hospital" options={{ headerShown: false }} />
@@ -74,11 +93,13 @@ export default function RootLayout() {
           <GestureHandlerRootView style={{ flex: 1 }}>
             <KeyboardProvider>
               <AuthProvider>
-                <AppointmentProvider>
-                  <ScreeningProvider>
-                    <AuthGuard />
-                  </ScreeningProvider>
-                </AppointmentProvider>
+                <AdminProvider>
+                  <AppointmentProvider>
+                    <ScreeningProvider>
+                      <AuthGuard />
+                    </ScreeningProvider>
+                  </AppointmentProvider>
+                </AdminProvider>
               </AuthProvider>
             </KeyboardProvider>
           </GestureHandlerRootView>

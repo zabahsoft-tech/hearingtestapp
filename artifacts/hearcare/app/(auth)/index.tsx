@@ -117,13 +117,20 @@ export default function SignInScreen() {
             </View>
           </View>
 
+          <TouchableOpacity
+            style={styles.forgotBtn}
+            onPress={() => router.push('/(auth)/forgot-password')}
+          >
+            <Text style={[styles.forgotText, { color: c.primary }]}>Forgot password?</Text>
+          </TouchableOpacity>
+
           <Button
             label="Sign In"
             loading={loading}
             onPress={handleSignIn}
             fullWidth
             size="lg"
-            style={{ marginTop: 8 }}
+            style={{ marginTop: 4 }}
           />
 
           <View style={styles.footer}>
@@ -135,9 +142,12 @@ export default function SignInScreen() {
             </TouchableOpacity>
           </View>
 
-          <Text style={[styles.demoHint, { color: c.mutedForeground }]}>
-            Demo: any email &amp; password works
-          </Text>
+          <View style={[styles.demoBox, { backgroundColor: c.muted, borderColor: c.border }]}>
+            <Text style={[styles.demoHint, { color: c.mutedForeground }]}>
+              Super Admin: superadmin@hearcare.com / HearCare@Admin1{'\n'}
+              Patients: any email + any password
+            </Text>
+          </View>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -175,8 +185,11 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_400Regular',
   },
   eyeBtn: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
-  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 16 },
+  forgotBtn: { alignSelf: 'flex-end', marginTop: 2 },
+  forgotText: { fontFamily: 'Inter_500Medium', fontSize: 13 },
+  footer: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', marginTop: 12 },
   footerText: { fontFamily: 'Inter_400Regular', fontSize: 14 },
   footerLink: { fontFamily: 'Inter_600SemiBold', fontSize: 14 },
-  demoHint: { fontFamily: 'Inter_400Regular', fontSize: 12, textAlign: 'center', marginTop: 8 },
+  demoBox: { borderWidth: 1, borderRadius: 10, padding: 12, marginTop: 4, width: '100%' },
+  demoHint: { fontFamily: 'Inter_400Regular', fontSize: 11.5, textAlign: 'center', lineHeight: 18 },
 });

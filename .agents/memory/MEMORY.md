@@ -1,0 +1,2 @@
+- [HearCare auth architecture](hearcare-auth.md) — dual user registry: hospital users (AsyncStorage registry) + legacy patient users (per-email keys); super admin seeded on boot.
+- [HearCare admin dashboard](hearcare-admin.md) — 8-screen admin section at app/(admin); role-based routing in AuthGuard; requiresPasswordChange forces /(auth)/change-password.
