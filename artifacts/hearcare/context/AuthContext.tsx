@@ -1,70 +1,19 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import type {
-  AuthUser,
-  RegisterData,
-  SignInCredentials,
-  Patient,
-  HospitalUser,
-  PasswordResetToken,
-} from '@/types/models';
+import type { AuthUser, Patient, RegisterData, SignInCredentials } from '@/types/models';
+import {
+  apiRequest,
+  getStoredToken,
+  isNetworkError,
+  setStoredToken,
+} from '@/utils/api';
+import { enqueue, clearUserQueue } from '@/utils/syncQueue';
+import { drainSyncQueue } from '@/utils/drainSyncQueue';
 
 // ──────────────────────────────────────────
 // Storage keys
 // ──────────────────────────────────────────
 const SESSION_KEY = '@hearcare_user';
-const USERS_KEY = '@hearcare_hospital_users';
-const TOKENS_KEY = '@hearcare_reset_tokens';
-
-// ──────────────────────────────────────────
-// Password helpers (mock — replace with bcrypt in production)
-// ──────────────────────────────────────────
-function encodePassword(password: string): string {
-  return btoa(encodeURIComponent(password + ':hc_salt_v1'));
-}
-function checkPassword(password: string, hash: string): boolean {
-  return encodePassword(password) === hash;
-}
-
-function generateId(): string {
-  return Date.now().toString() + Math.random().toString(36).substr(2, 9);
-}
-
-function generate6DigitToken(): string {
-  return Math.floor(100000 + Math.random() * 900000).toString();
-}
-
-// ──────────────────────────────────────────
-// Seed: Super Admin account
-// ──────────────────────────────────────────
-const SUPER_ADMIN_SEED: HospitalUser = {
-  id: 'superadmin',
-  email: 'superadmin@hearcare.com',
-  name: 'Super Admin',
-  role: 'super_admin',
-  hospitalId: null,
-  isActive: true,
-  createdAt: '2024-01-01T00:00:00.000Z',
-  passwordHash: encodePassword('HearCare@Admin1'),
-};
-
-async function seedSuperAdmin(): Promise<void> {
-  const raw = await AsyncStorage.getItem(USERS_KEY);
-  const users: HospitalUser[] = raw ? JSON.parse(raw) : [];
-  const exists = users.some((u) => u.id === 'superadmin');
-  if (!exists) {
-    await AsyncStorage.setItem(USERS_KEY, JSON.stringify([SUPER_ADMIN_SEED, ...users]));
-  }
-}
-
-async function loadHospitalUsers(): Promise<HospitalUser[]> {
-  const raw = await AsyncStorage.getItem(USERS_KEY);
-  return raw ? JSON.parse(raw) : [];
-}
-
-async function saveHospitalUsers(users: HospitalUser[]): Promise<void> {
-  await AsyncStorage.setItem(USERS_KEY, JSON.stringify(users));
-}
 
 // ──────────────────────────────────────────
 // Context interface
@@ -76,9 +25,9 @@ interface AuthContextValue {
   register: (data: RegisterData) => Promise<void>;
   signOut: () => Promise<void>;
   updatePatient: (patch: Partial<Patient>) => Promise<void>;
-  /** Returns the 6-digit reset code (shown on-screen in demo; would be emailed in production) */
-  requestPasswordReset: (email: string) => Promise<string>;
-  /** Validates the 6-digit code and sets the new password */
+  /** Triggers a password reset. Code is delivered out-of-band (email in production, server log in demo). */
+  requestPasswordReset: (email: string) => Promise<void>;
+  /** Validates the reset token and sets the new password */
   resetPassword: (token: string, newPassword: string) => Promise<void>;
   /** Change own password (requires current password) */
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -87,200 +36,206 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 // ──────────────────────────────────────────
+// Helpers
+// ──────────────────────────────────────────
+async function persistSession(u: AuthUser | null): Promise<void> {
+  if (u) {
+    await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(u));
+  } else {
+    await AsyncStorage.removeItem(SESSION_KEY);
+  }
+}
+
+async function loadCachedSession(): Promise<AuthUser | null> {
+  try {
+    const raw = await AsyncStorage.getItem(SESSION_KEY);
+    if (!raw) return null;
+    const parsed: AuthUser = JSON.parse(raw);
+    if (!parsed.role) parsed.role = 'patient';
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+// ──────────────────────────────────────────
 // Provider
 // ──────────────────────────────────────────
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const syncingRef = useRef(false);
 
+  // ── Session restore on mount ───────────────────────────────────────────────
   useEffect(() => {
     (async () => {
-      await seedSuperAdmin();
-      const raw = await AsyncStorage.getItem(SESSION_KEY);
-      if (raw) {
-        try {
-          const parsed: AuthUser = JSON.parse(raw);
-          // Back-fill role on legacy records
-          if (!parsed.role) parsed.role = 'patient';
-          setUser(parsed);
-        } catch {
-          // ignore corrupt session
+      try {
+        const cached = await loadCachedSession();
+        if (!cached) {
+          setIsLoading(false);
+          return;
         }
+
+        // Restore cached session immediately so the UI doesn't flash
+        setUser(cached);
+
+        // If online, validate the token silently and refresh the profile
+        const token = await getStoredToken();
+        if (token) {
+          try {
+            // Drain any pending profile updates BEFORE calling /auth/me so the
+            // server has the latest data before we overwrite the local cache.
+            await drainSyncQueue(cached.id);
+
+            const fresh = await apiRequest<{
+              id: string;
+              email: string;
+              name: string;
+              role: string;
+              hospitalId: string | null;
+              requiresPasswordChange: boolean;
+            }>('/auth/me');
+
+            const updated: AuthUser = {
+              ...cached,
+              ...fresh,
+              role: fresh.role as AuthUser['role'],
+              hospitalId: fresh.hospitalId ?? undefined,
+              requiresPasswordChange: fresh.requiresPasswordChange,
+            };
+            setUser(updated);
+            await persistSession(updated);
+          } catch (err) {
+            if (!isNetworkError(err)) {
+              // Token is invalid or account deactivated — clear session
+              await setStoredToken(null);
+              await persistSession(null);
+              setUser(null);
+            }
+            // Network error → trust the cached session (offline mode)
+          }
+        }
+      } finally {
+        setIsLoading(false);
       }
-      setIsLoading(false);
     })();
   }, []);
 
-  const persistSession = async (u: AuthUser | null) => {
-    if (u) {
-      await AsyncStorage.setItem(SESSION_KEY, JSON.stringify(u));
-    } else {
-      await AsyncStorage.removeItem(SESSION_KEY);
-    }
-    setUser(u);
-  };
-
-  // ── Sign in ──────────────────────────────────────────────────────────────
+  // ── Sign in ────────────────────────────────────────────────────────────────
   const signIn = async ({ email, password }: SignInCredentials) => {
     if (!email || !password) throw new Error('Email and password are required.');
 
-    // 1. Check the hospital-user registry first
-    const users = await loadHospitalUsers();
-    const hospitalUser = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
+    try {
+      const result = await apiRequest<{
+        token: string;
+        user: AuthUser;
+      }>('/auth/login', {
+        method: 'POST',
+        body: JSON.stringify({ email, password }),
+      });
 
-    if (hospitalUser) {
-      if (!hospitalUser.isActive) {
-        throw new Error('This account has been deactivated. Contact your administrator.');
-      }
-      if (!checkPassword(password, hospitalUser.passwordHash)) {
-        throw new Error('Incorrect password. Please try again.');
-      }
+      await setStoredToken(result.token);
       const sessionUser: AuthUser = {
-        id: hospitalUser.id,
-        email: hospitalUser.email,
-        role: hospitalUser.role,
-        name: hospitalUser.name,
-        hospitalId: hospitalUser.hospitalId,
-        requiresPasswordChange: hospitalUser.requiresPasswordChange,
+        ...result.user,
+        role: result.user.role as AuthUser['role'],
+        hospitalId: result.user.hospitalId ?? undefined,
       };
       await persistSession(sessionUser);
-      return;
+      setUser(sessionUser);
+    } catch (err) {
+      // Sign-in always requires a network connection so that credentials are
+      // verified server-side. "Stay signed in offline" is handled by the
+      // session-restore on mount — not by accepting arbitrary offline input here.
+      throw err;
     }
-
-    // 2. Legacy patient sign-in (any email + any password works for demo)
-    const legacyKey = `@hearcare_patient_${email.toLowerCase()}`;
-    const legacyRaw = await AsyncStorage.getItem(legacyKey);
-    if (legacyRaw) {
-      const stored: AuthUser = JSON.parse(legacyRaw);
-      stored.role = stored.role ?? 'patient';
-      await persistSession(stored);
-      return;
-    }
-
-    // 3. Auto-create demo patient account
-    const now = new Date().toISOString();
-    const id = generateId();
-    const newUser: AuthUser = {
-      id,
-      email,
-      role: 'patient',
-      name: 'Demo Patient',
-      patient: {
-        id: generateId(),
-        firstName: 'Demo',
-        lastName: 'Patient',
-        email,
-        phone: '',
-        dateOfBirth: '1990-01-01',
-        gender: 'prefer-not-to-say',
-        createdAt: now,
-      },
-    };
-    await AsyncStorage.setItem(legacyKey, JSON.stringify(newUser));
-    await persistSession(newUser);
   };
 
-  // ── Register ─────────────────────────────────────────────────────────────
+  // ── Register ───────────────────────────────────────────────────────────────
   const register = async (data: RegisterData) => {
-    const now = new Date().toISOString();
-    const id = generateId();
-    const newUser: AuthUser = {
-      id,
-      email: data.email,
-      role: 'patient',
-      name: `${data.firstName} ${data.lastName}`,
-      patient: {
-        id: generateId(),
-        firstName: data.firstName,
-        lastName: data.lastName,
-        email: data.email,
-        phone: data.phone,
-        dateOfBirth: data.dateOfBirth,
-        gender: data.gender,
-        createdAt: now,
-      },
+    const result = await apiRequest<{
+      token: string;
+      user: AuthUser;
+    }>('/auth/register', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+    // ^ If offline this will throw a network error — registration requires internet
+
+    await setStoredToken(result.token);
+    const sessionUser: AuthUser = {
+      ...result.user,
+      role: result.user.role as AuthUser['role'],
+      hospitalId: result.user.hospitalId ?? undefined,
     };
-    const legacyKey = `@hearcare_patient_${data.email.toLowerCase()}`;
-    await AsyncStorage.setItem(legacyKey, JSON.stringify(newUser));
-    await persistSession(newUser);
+    await persistSession(sessionUser);
+    setUser(sessionUser);
   };
 
-  // ── Sign out ─────────────────────────────────────────────────────────────
+  // ── Sign out ───────────────────────────────────────────────────────────────
   const signOut = async () => {
+    // Fire-and-forget server logout (stateless JWT — token is already short-lived)
+    apiRequest('/auth/logout', { method: 'POST' }).catch(() => {});
+    // Clear this user's pending sync ops so they cannot be replayed under a different account.
+    if (user) await clearUserQueue(user.id);
+    await setStoredToken(null);
     await persistSession(null);
+    setUser(null);
   };
 
-  // ── Update patient profile ────────────────────────────────────────────────
+  // ── Update patient profile ─────────────────────────────────────────────────
   const updatePatient = async (patch: Partial<Patient>) => {
     if (!user || !user.patient) return;
-    const updated: AuthUser = { ...user, patient: { ...user.patient, ...patch } };
-    const legacyKey = `@hearcare_patient_${user.email.toLowerCase()}`;
-    await AsyncStorage.setItem(legacyKey, JSON.stringify(updated));
-    await persistSession(updated);
+    const optimistic: AuthUser = { ...user, patient: { ...user.patient, ...patch } };
+    setUser(optimistic);
+    await persistSession(optimistic);
+
+    try {
+      const result = await apiRequest<{ patient: Patient }>('/data/profile', {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      });
+      // Reconcile with authoritative server record
+      const confirmed: AuthUser = { ...optimistic, patient: result.patient };
+      setUser(confirmed);
+      await persistSession(confirmed);
+    } catch (err) {
+      if (isNetworkError(err)) {
+        // Offline: keep optimistic update cached and enqueue for later sync.
+        // The drain runs before /auth/me on reconnect so the server gets the
+        // patch before the authoritative profile is fetched.
+        await enqueue(user.id, { type: 'update_patient_profile', payload: patch as Record<string, unknown> });
+      } else {
+        // Non-network error: revert optimistic update
+        setUser(user);
+        await persistSession(user);
+        throw err;
+      }
+    }
   };
 
-  // ── Forgot password ───────────────────────────────────────────────────────
-  const requestPasswordReset = async (email: string): Promise<string> => {
-    const users = await loadHospitalUsers();
-    const target = users.find((u) => u.email.toLowerCase() === email.toLowerCase());
-    if (!target) {
-      // Don't reveal whether email exists — still "succeed" for security
-      // But we need to return something for the demo; return a fake token
-      return '000000';
-    }
-    if (!target.isActive) {
-      throw new Error('This account has been deactivated.');
-    }
-
-    const token = generate6DigitToken();
-    const entry: PasswordResetToken = {
-      token,
-      userId: target.id,
-      userEmail: target.email,
-      expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(), // 15 minutes
-      used: false,
-    };
-
-    const rawTokens = await AsyncStorage.getItem(TOKENS_KEY);
-    const tokens: PasswordResetToken[] = rawTokens ? JSON.parse(rawTokens) : [];
-    // Invalidate any existing tokens for this user
-    const cleaned = tokens.filter((t) => t.userId !== target.id || t.used);
-    await AsyncStorage.setItem(TOKENS_KEY, JSON.stringify([entry, ...cleaned]));
-
-    return token; // In production: email this; in demo: display on screen
+  // ── Forgot password ────────────────────────────────────────────────────────
+  // NOTE: The API never returns the reset code in the response body (security).
+  // In production, the code is emailed. In demo mode it is logged server-side only.
+  const requestPasswordReset = async (email: string): Promise<void> => {
+    await apiRequest<{ ok: boolean }>('/auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ email }),
+    });
   };
 
   const resetPassword = async (token: string, newPassword: string) => {
-    if (!token || token.length !== 6) throw new Error('Invalid reset code.');
+    if (!token.trim()) throw new Error('Please paste the reset token.');
     if (!newPassword || newPassword.length < 8) {
       throw new Error('Password must be at least 8 characters.');
     }
-
-    const rawTokens = await AsyncStorage.getItem(TOKENS_KEY);
-    const tokens: PasswordResetToken[] = rawTokens ? JSON.parse(rawTokens) : [];
-    const entry = tokens.find((t) => t.token === token && !t.used);
-
-    if (!entry) throw new Error('Invalid or already-used reset code.');
-    if (new Date(entry.expiresAt) < new Date()) {
-      throw new Error('This reset code has expired. Please request a new one.');
-    }
-
-    // Update the user's password
-    const users = await loadHospitalUsers();
-    const updated = users.map((u) =>
-      u.id === entry.userId
-        ? { ...u, passwordHash: encodePassword(newPassword), requiresPasswordChange: false }
-        : u,
-    );
-    await saveHospitalUsers(updated);
-
-    // Mark token as used
-    const markedTokens = tokens.map((t) => (t.token === token ? { ...t, used: true } : t));
-    await AsyncStorage.setItem(TOKENS_KEY, JSON.stringify(markedTokens));
-
-    // If this user is currently signed in, update session
-    if (user && user.id === entry.userId) {
-      await persistSession({ ...user, requiresPasswordChange: false });
+    await apiRequest('/auth/reset-password', {
+      method: 'POST',
+      body: JSON.stringify({ token, newPassword }),
+    });
+    if (user) {
+      const updated: AuthUser = { ...user, requiresPasswordChange: false };
+      await persistSession(updated);
+      setUser(updated);
     }
   };
 
@@ -289,21 +244,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!newPassword || newPassword.length < 8) {
       throw new Error('New password must be at least 8 characters.');
     }
-
-    const users = await loadHospitalUsers();
-    const hospitalUser = users.find((u) => u.id === user.id);
-    if (!hospitalUser) throw new Error('Account not found in registry.');
-    if (!checkPassword(currentPassword, hospitalUser.passwordHash)) {
-      throw new Error('Current password is incorrect.');
-    }
-
-    const updated = users.map((u) =>
-      u.id === user.id
-        ? { ...u, passwordHash: encodePassword(newPassword), requiresPasswordChange: false }
-        : u,
-    );
-    await saveHospitalUsers(updated);
-    await persistSession({ ...user, requiresPasswordChange: false });
+    await apiRequest('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ currentPassword, newPassword }),
+    });
+    const updated: AuthUser = { ...user, requiresPasswordChange: false };
+    await persistSession(updated);
+    setUser(updated);
   };
 
   return (
@@ -330,6 +277,3 @@ export function useAuth() {
   if (!ctx) throw new Error('useAuth must be used inside AuthProvider');
   return ctx;
 }
-
-// Helpers exported for AdminContext
-export { encodePassword, loadHospitalUsers, saveHospitalUsers };

@@ -14,7 +14,15 @@
 
 import { Platform } from 'react-native';
 import { Audio } from 'expo-av';
-import * as FileSystem from 'expo-file-system';
+// expo-file-system v57 restructured its API; the legacy helpers are still
+// emitted at runtime but TypeScript no longer declares them in the main types.
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const FileSystem = require('expo-file-system') as {
+  writeAsStringAsync: (uri: string, contents: string, options?: { encoding?: string }) => Promise<void>;
+  documentDirectory: string | null;
+  cacheDirectory: string | null;
+  EncodingType: { Base64: string; UTF8: string };
+};
 
 export type ToneEar = 'left' | 'right';
 
@@ -148,7 +156,7 @@ async function nativePlay(frequency: number, ear: ToneEar, duration: number) {
   // Build WAV → base64 → write to cache file
   const wav  = buildStereoWav(frequency, ear, duration);
   const b64  = Buffer.from(wav).toString('base64');
-  const uri  = (FileSystem.cacheDirectory ?? '') + `hearcare_${frequency}_${ear}.wav`;
+  const uri  = (FileSystem.documentDirectory ?? '') + `hearcare_${frequency}_${ear}.wav`;
 
   await FileSystem.writeAsStringAsync(uri, b64, {
     encoding: FileSystem.EncodingType.Base64,

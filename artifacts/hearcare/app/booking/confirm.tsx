@@ -46,6 +46,7 @@ export default function ConfirmScreen() {
     audiologistName: string;
     date: string;
     time: string;
+    hospitalId?: string;
   }>();
   const { addAppointment } = useAppointments();
   const [loading, setLoading] = useState(false);
@@ -71,6 +72,9 @@ export default function ConfirmScreen() {
         time: params.time,
         durationMinutes: parseInt(params.duration ?? '60'),
         status: 'upcoming',
+        // hospitalId is threaded from the booking/index.tsx hospital fetch so
+        // patient appointments are scoped to a real hospital and visible to staff.
+        hospitalId: params.hospitalId ?? undefined,
       });
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Alert.alert(

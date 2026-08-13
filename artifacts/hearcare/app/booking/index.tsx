@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   FlatList,
   Platform,
@@ -7,13 +7,18 @@ import {
   Text,
   View,
 } from 'react-native';
-import { router, useNavigation } from 'expo-router';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import { useColors } from '@/hooks/useColors';
 import { Button } from '@/components/ui/Button';
 import { MOCK_SERVICES } from '@/types/models';
 import type { HospitalService } from '@/types/models';
 import colors from '@/constants/colors';
+import { apiRequest } from '@/utils/api';
+import { useAuth } from '@/context/AuthContext';
+
+const HOSPITALS_CACHE_KEY = '@hearcare_hospitals_cache';
 
 const CATEGORY_COLORS: Record<string, { bg: string; fg: string }> = {
   diagnostic: { bg: '#EBF0F8', fg: '#1A3F6F' },
@@ -75,7 +80,38 @@ function ServiceCard({
 
 export default function ChooseServiceScreen() {
   const c = useColors();
+  const { user } = useAuth();
   const [selected, setSelected] = useState<HospitalService | null>(null);
+  // Fetch (and cache) the first active hospital so patient bookings carry a real hospitalId.
+  // We load from AsyncStorage first so offline launches work after one previous online session.
+  const [hospitalId, setHospitalId] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      // 1. Seed from cache immediately so the UI is not blocked while offline.
+      try {
+        const raw = await AsyncStorage.getItem(HOSPITALS_CACHE_KEY);
+        if (raw && !cancelled) {
+          const cached: { id: string }[] = JSON.parse(raw);
+          if (cached.length > 0) setHospitalId(cached[0].id);
+        }
+      } catch { /* ignore */ }
+
+      // 2. Refresh from network; update cache and state if successful.
+      try {
+        const hospitals = await apiRequest<{ id: string }[]>('/data/hospitals');
+        if (!cancelled && hospitals.length > 0) {
+          setHospitalId(hospitals[0].id);
+          await AsyncStorage.setItem(HOSPITALS_CACHE_KEY, JSON.stringify(hospitals));
+        }
+      } catch {
+        // Offline — cached value from step 1 remains active.
+        // If no cache was found either, hospitalId stays null and booking is blocked.
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [user?.id]);
 
   return (
     <View style={{ flex: 1, backgroundColor: c.background }}>
@@ -103,15 +139,25 @@ export default function ChooseServiceScreen() {
           { backgroundColor: c.card, borderTopColor: c.border, paddingBottom: Platform.OS === 'web' ? 34 : 24 },
         ]}
       >
+        {!hospitalId && (
+          <Text style={[styles.noHospitalNote, { color: c.mutedForeground }]}>
+            No hospital is available for booking right now. Please try again when online.
+          </Text>
+        )}
         <Button
           label="Continue"
           fullWidth
-          disabled={!selected}
+          disabled={!selected || !hospitalId}
           size="lg"
           onPress={() =>
             router.push({
               pathname: '/booking/audiologist',
-              params: { serviceId: selected!.id, serviceName: selected!.name, duration: selected!.durationMinutes },
+              params: {
+                serviceId: selected!.id,
+                serviceName: selected!.name,
+                duration: selected!.durationMinutes,
+                hospitalId: hospitalId!,
+              },
             })
           }
         />
@@ -146,5 +192,12 @@ const styles = StyleSheet.create({
     padding: 16,
     paddingTop: 12,
     borderTopWidth: StyleSheet.hairlineWidth,
+  },
+  noHospitalNote: {
+    fontFamily: 'Inter_400Regular',
+    fontSize: 13,
+    textAlign: 'center',
+    marginBottom: 8,
+    lineHeight: 18,
   },
 });

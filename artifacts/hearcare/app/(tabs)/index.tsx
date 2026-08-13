@@ -49,7 +49,7 @@ export default function HomeScreen() {
   const { user } = useAuth();
   const { appointments } = useAppointments();
 
-  const firstName = user?.patient.firstName ?? 'Patient';
+  const firstName = user?.patient?.firstName ?? 'Patient';
   const now = new Date();
   const hour = now.getHours();
   const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';

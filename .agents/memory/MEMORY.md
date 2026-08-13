@@ -1,2 +1,2 @@
-- [HearCare auth architecture](hearcare-auth.md) — dual user registry: hospital users (AsyncStorage registry) + legacy patient users (per-email keys); super admin seeded on boot.
+- [HearCare auth architecture](hearcare-auth.md) — real bcrypt+JWT auth via API server; offline fallback from AsyncStorage cached session; sync queue drained on reconnect (profile ops drained before /auth/me).
 - [HearCare admin dashboard](hearcare-admin.md) — 8-screen admin section at app/(admin); role-based routing in AuthGuard; requiresPasswordChange forces /(auth)/change-password.

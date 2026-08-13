@@ -18,10 +18,23 @@ import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { AdminProvider } from '@/context/AdminContext';
 import { AppointmentProvider } from '@/context/AppointmentContext';
 import { ScreeningProvider } from '@/context/ScreeningContext';
+import { NetworkBanner } from '@/components/ui/NetworkBanner';
 
 SplashScreen.preventAutoHideAsync();
 
 const queryClient = new QueryClient();
+
+/**
+ * Only mounts AdminProvider when the signed-in user is a super_admin.
+ * This prevents non-admin users from triggering admin API calls.
+ */
+function ConditionalAdminProvider({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role === 'super_admin') {
+    return <AdminProvider>{children}</AdminProvider>;
+  }
+  return <>{children}</>;
+}
 
 function AuthGuard() {
   const { user, isLoading } = useAuth();
@@ -47,10 +60,8 @@ function AuthGuard() {
       }
 
       if (role === 'super_admin') {
-        // Super admin → admin dashboard
         if (!inAdminGroup) router.replace('/(admin)');
       } else {
-        // All other authenticated users → patient-facing tabs
         if (inAuthGroup || inOnboarding || inAdminGroup) {
           router.replace('/(tabs)');
         }
@@ -68,15 +79,18 @@ function AuthGuard() {
   }
 
   return (
-    <Stack screenOptions={{ headerBackTitle: 'Back' }}>
-      <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
-      <Stack.Screen name="(auth)" options={{ headerShown: false, gestureEnabled: false }} />
-      <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-      <Stack.Screen name="(admin)" options={{ headerShown: false }} />
-      <Stack.Screen name="booking" options={{ headerShown: false, presentation: 'modal' }} />
-      <Stack.Screen name="screening" options={{ headerShown: false, presentation: 'modal' }} />
-      <Stack.Screen name="hospital" options={{ headerShown: false }} />
-    </Stack>
+    <>
+      <NetworkBanner />
+      <Stack screenOptions={{ headerBackTitle: 'Back' }}>
+        <Stack.Screen name="onboarding" options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="(auth)" options={{ headerShown: false, gestureEnabled: false }} />
+        <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="(admin)" options={{ headerShown: false }} />
+        <Stack.Screen name="booking" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="screening" options={{ headerShown: false, presentation: 'modal' }} />
+        <Stack.Screen name="hospital" options={{ headerShown: false }} />
+      </Stack>
+    </>
   );
 }
 
@@ -103,13 +117,13 @@ export default function RootLayout() {
           <GestureHandlerRootView style={{ flex: 1 }}>
             <KeyboardProvider>
               <AuthProvider>
-                <AdminProvider>
+                <ConditionalAdminProvider>
                   <AppointmentProvider>
                     <ScreeningProvider>
                       <AuthGuard />
                     </ScreeningProvider>
                   </AppointmentProvider>
-                </AdminProvider>
+                </ConditionalAdminProvider>
               </AuthProvider>
             </KeyboardProvider>
           </GestureHandlerRootView>

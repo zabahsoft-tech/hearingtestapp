@@ -23,7 +23,7 @@ export default function ResetPasswordScreen() {
   const { resetPassword } = useAuth();
   const { email } = useLocalSearchParams<{ email?: string }>();
 
-  const [code, setCode] = useState('');
+  const [token, setToken] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -31,8 +31,9 @@ export default function ResetPasswordScreen() {
   const [done, setDone] = useState(false);
 
   const handleReset = async () => {
-    if (!code.trim() || code.trim().length !== 6) {
-      Alert.alert('Invalid Code', 'Please enter the 6-digit code from your email.');
+    const trimmedToken = token.trim();
+    if (!trimmedToken) {
+      Alert.alert('Required', 'Please paste the reset token from the server console.');
       return;
     }
     if (!password) {
@@ -49,10 +50,10 @@ export default function ResetPasswordScreen() {
     }
     setLoading(true);
     try {
-      await resetPassword(code.trim(), password);
+      await resetPassword(trimmedToken, password);
       setDone(true);
     } catch (e: any) {
-      Alert.alert('Reset Failed', e?.message ?? 'Please check your code and try again.');
+      Alert.alert('Reset Failed', e?.message ?? 'Please check your token and try again.');
     } finally {
       setLoading(false);
     }
@@ -111,17 +112,22 @@ export default function ResetPasswordScreen() {
           ) : null}
 
           <View style={styles.fields}>
-            {/* Code */}
+            {/* Token */}
             <View>
-              <Text style={[styles.label, { color: c.mutedForeground }]}>6-digit reset code</Text>
+              <Text style={[styles.label, { color: c.mutedForeground }]}>Reset token</Text>
+              <Text style={[styles.hint, { color: c.mutedForeground }]}>
+                Copy the full token from the server console log and paste it here.
+              </Text>
               <TextInput
-                style={[styles.input, { backgroundColor: c.card, borderColor: c.border, color: c.foreground, letterSpacing: 4, textAlign: 'center' }]}
-                placeholder="000000"
+                style={[styles.input, styles.tokenInput, { backgroundColor: c.card, borderColor: c.border, color: c.foreground }]}
+                placeholder="Paste the reset token here"
                 placeholderTextColor={c.mutedForeground}
-                keyboardType="number-pad"
-                maxLength={6}
-                value={code}
-                onChangeText={setCode}
+                autoCapitalize="none"
+                autoCorrect={false}
+                autoComplete="off"
+                multiline={false}
+                value={token}
+                onChangeText={setToken}
               />
             </View>
 
@@ -210,7 +216,8 @@ const styles = StyleSheet.create({
   title: { fontFamily: 'Inter_700Bold', fontSize: 22, textAlign: 'center' },
   emailHint: { fontFamily: 'Inter_400Regular', fontSize: 13, textAlign: 'center' },
   fields: { width: '100%', gap: 16, marginBottom: 4 },
-  label: { fontFamily: 'Inter_500Medium', fontSize: 13, marginBottom: 6 },
+  label: { fontFamily: 'Inter_500Medium', fontSize: 13, marginBottom: 4 },
+  hint: { fontFamily: 'Inter_400Regular', fontSize: 12, marginBottom: 6, lineHeight: 18 },
   input: {
     borderWidth: 1.5,
     borderRadius: 10,
@@ -219,6 +226,10 @@ const styles = StyleSheet.create({
     fontSize: 15,
     fontFamily: 'Inter_400Regular',
     width: '100%',
+  },
+  tokenInput: {
+    fontSize: 13,
+    fontFamily: 'Inter_400Regular',
   },
   eyeBtn: { position: 'absolute', right: 14, top: 0, bottom: 0, justifyContent: 'center' },
   errorText: { fontFamily: 'Inter_400Regular', fontSize: 12, color: '#E53935', marginTop: 4 },

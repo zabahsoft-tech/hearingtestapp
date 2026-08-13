@@ -144,8 +144,8 @@ export default function SignInScreen() {
 
           <View style={[styles.demoBox, { backgroundColor: c.muted, borderColor: c.border }]}>
             <Text style={[styles.demoHint, { color: c.mutedForeground }]}>
-              Super Admin: superadmin@hearcare.com / HearCare@Admin1{'\n'}
-              Patients: any email + any password
+              Staff & admin: use the credentials provided by your system administrator{'\n'}
+              New patients: tap Register to create an account
             </Text>
           </View>
         </View>
